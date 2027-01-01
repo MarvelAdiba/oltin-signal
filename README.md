@@ -14,3 +14,8 @@ XAU/USD H1 ni har soatda tekshiradi (EMA 50/200, RSI, ATR) va Telegramga signal 
 5. **Actions -> Oltin signal -> Run workflow** (test yoqilgan holda). Telegramga sinov xabari kelishi kerak.
 
 Token va kalitlarni kodga yozmang.
+
+## Ikkinchi strategiya ("mening strategiyam")
+Oxirgi to'liq kunning tepa/past narxidan: sabzi chiziq = kun o'rtasi, qizil chiziqlar = tepa/pastdan yarim kun nariga.
+H1 shami sabzi chiziqdan tepaga yopilsa BUY, pastga yopilsa SELL. SL sabzi chiziqdan 5$ narida, TP qizil chiziqda.
+Har yo'nalishda kuniga bitta signal. Sinov xabarida chiziqlar ham ko'rsatiladi.

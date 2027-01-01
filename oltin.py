@@ -6,9 +6,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 SL_ATR = 1.5
 RR = 2.0
+SL_BUFFER = 5.0  # "mening strategiyam": SL o'rta chiziqdan necha $ narida
+MIN_DAY_BARS = 12  # bundan kam shamli kun (bayram qoldig'i) to'liq kun emas
+NY = ZoneInfo("America/New_York")
 
 
 def ema(values, n):
@@ -52,6 +56,64 @@ def signal(candles):
     return (f"XAU/USD {side} (H1)\nNarx: {c:.2f}\nSL: {c - sign * dist:.2f}\n"
             f"TP: {c + sign * dist * RR:.2f}\nRSI: {r:.0f}\n"
             "Bu maslahat emas. Yangiliklarni va XM narxini tekshiring.")
+
+
+def trade_day(candle):
+    """XM kuni: Nyu-York 17:00 da almashadi (server vaqti 00:00)."""
+    return (candle["time"].astimezone(NY) + timedelta(hours=7)).date()
+
+
+def day_levels(candles, day):
+    """`day` dan oldingi oxirgi to'liq kun bo'yicha chiziqlar."""
+    days = {}
+    for x in candles:
+        d = trade_day(x)
+        if d < day and d.weekday() < 5:
+            days.setdefault(d, []).append(x)
+    full = [d for d, bars in days.items() if len(bars) >= MIN_DAY_BARS]
+    if not full:
+        return None
+    d = max(full)
+    high = max(x["high"] for x in days[d])
+    low = min(x["low"] for x in days[d])
+    half = (high - low) / 2
+    return {"day": d, "high": high, "low": low, "mid": low + half,
+            "top": high + half, "bottom": low - half}
+
+
+def my_signal(candles):
+    """H1 shami o'rta chiziqni kesib yopilsa signal; har yo'nalishda kuniga bitta."""
+    day = trade_day(candles[-1])
+    lv = day_levels(candles, day)
+    if not lv:
+        return None
+    mid = lv["mid"]
+
+    def cross(i):
+        prev, cur = candles[i - 1]["close"], candles[i]["close"]
+        if prev <= mid < cur:
+            return "BUY"
+        if prev >= mid > cur:
+            return "SELL"
+        return None
+
+    last = len(candles) - 1
+    side = cross(last)
+    if not side or any(cross(i) == side for i in range(1, last) if trade_day(candles[i]) == day):
+        return None
+    c = candles[-1]["close"]
+    sign, tp = (1, lv["top"]) if side == "BUY" else (-1, lv["bottom"])
+    if sign * (tp - c) <= 0:  # narx TP dan o'tib ketgan
+        return None
+    return (f"MENING STRATEGIYAM: XAU/USD {side}\nNarx: {c:.2f}\nSL: {mid - sign * SL_BUFFER:.2f}\n"
+            f"TP: {tp:.2f}\nO'rta chiziq: {mid:.2f} ({lv['day']:%d.%m} kuni)\n"
+            "Bu maslahat emas. Yangiliklarni va XM narxini tekshiring.")
+
+
+def levels_text(lv):
+    return (f"Mening strategiyam ({lv['day']:%d.%m} kuni):\nTepa qizil: {lv['top']:.2f}\n"
+            f"Tepa yashil: {lv['high']:.2f}\nSabzi: {lv['mid']:.2f}\n"
+            f"Past yashil: {lv['low']:.2f}\nPast qizil: {lv['bottom']:.2f}")
 
 
 def get_json(url, data=None):
@@ -102,18 +164,24 @@ def main():
         sys.exit("Secrets yetishmayapti: " + ", ".join(missing))
     now = datetime.now(timezone.utc)
     candles = fetch(env["TWELVE_API_KEY"], now)
-    test = env.get("TEST") == "true"
-    if test:
-        send(env["TELEGRAM_TOKEN"], env["TELEGRAM_CHAT_ID"],
-             f"Sinov: bot ishlayapti. Oxirgi narx: {candles[-1]['close']:.2f}")
+    def post(text):
+        send(env["TELEGRAM_TOKEN"], env["TELEGRAM_CHAT_ID"], text)
+
+    if env.get("TEST") == "true":
+        text = f"Sinov: bot ishlayapti. Oxirgi narx: {candles[-1]['close']:.2f}"
+        # keyingi savdo kuni uchun: oxirgi to'liq kun
+        lv = day_levels(candles, now.date() + timedelta(days=1))
+        post(text + ("\n\n" + levels_text(lv) if lv else ""))
     # Bozor yopiq bo'lsa yoki sham eski bo'lsa, signal takrorlanmaydi
     if now - (candles[-1]["time"] + timedelta(hours=1)) >= timedelta(hours=1):
         print("Yangi sham yo'q (bozor yopiq bo'lishi mumkin).")
         return
-    text = signal(candles)
-    print(text or "Signal yo'q.")
-    if text:
-        send(env["TELEGRAM_TOKEN"], env["TELEGRAM_CHAT_ID"], text)
+    found = [t for t in (signal(candles), my_signal(candles)) if t]
+    if not found:
+        print("Signal yo'q.")
+    for text in found:
+        print(text)
+        post(text)
 
 
 if __name__ == "__main__":

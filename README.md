@@ -19,3 +19,5 @@ Token va kalitlarni kodga yozmang.
 Oxirgi to'liq kunning tepa/past narxidan: sabzi chiziq = kun o'rtasi, qizil chiziqlar = tepa/pastdan yarim kun nariga.
 H1 shami sabzi chiziqdan tepaga yopilsa BUY, pastga yopilsa SELL. SL sabzi chiziqdan 5$ narida, TP qizil chiziqda.
 Har yo'nalishda kuniga bitta signal. Sinov xabarida chiziqlar ham ko'rsatiladi.
+
+Kuzatiladigan paralar: XAU/USD va EUR/USD (EUR/USD da SL zaxirasi 10 pips). Ro'yxat: `oltin.py` dagi `PAIRS`.

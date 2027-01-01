@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -54,11 +55,22 @@ def signal(candles):
 
 
 def get_json(url, data=None):
+    host = urllib.parse.urlsplit(url).hostname  # to'liq URL logga chiqmaydi: ichida kalit bor
     try:
         with urllib.request.urlopen(url, data=data, timeout=30) as resp:
             return json.load(resp)
-    except Exception as e:  # URL ichida kalit bor, uni logga chiqarmaymiz
-        raise SystemExit(f"So'rov xatosi: {type(e).__name__} {getattr(e, 'code', '')}")
+    except urllib.error.HTTPError as e:
+        try:
+            body = json.load(e)
+            reason = str(body.get("description") or body.get("message") or "")
+        except Exception:
+            reason = ""
+        for key in ("TWELVE_API_KEY", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID"):
+            if os.environ.get(key):
+                reason = reason.replace(os.environ[key], "***")
+        raise SystemExit(f"So'rov xatosi ({host}): HTTP {e.code} {reason}")
+    except Exception as e:
+        raise SystemExit(f"So'rov xatosi ({host}): {type(e).__name__}")
 
 
 def fetch(api_key, now):
@@ -82,6 +94,9 @@ def send(token, chat_id, text):
 
 def main():
     env = os.environ
+    for k in ("TWELVE_API_KEY", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID"):
+        if k in env:
+            env[k] = env[k].strip()
     missing = [k for k in ("TWELVE_API_KEY", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID") if not env.get(k)]
     if missing:
         sys.exit("Secrets yetishmayapti: " + ", ".join(missing))
